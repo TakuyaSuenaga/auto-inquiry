@@ -204,6 +204,12 @@ def save_prompt_version(content: str, improvement_reason: str) -> int:
         return cur.lastrowid
 
 
+def deactivate_all_prompts() -> None:
+    """全プロンプトバージョンのアクティブフラグを落とす（ユースケース切り替え時に使用）"""
+    with get_conn() as conn:
+        conn.execute("UPDATE prompt_versions SET is_active = 0")
+
+
 def get_active_prompt() -> dict | None:
     """現在アクティブなプロンプトを返す"""
     with get_conn() as conn:

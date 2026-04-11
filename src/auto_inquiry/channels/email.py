@@ -1,11 +1,14 @@
-"""IMAP メール受信アダプター"""
+"""メールチャネルアダプター（IMAP受信 / SMTP送信）"""
 import imaplib
 import os
+import smtplib
 import uuid
 from datetime import datetime
 from email import message_from_bytes
 from email.header import decode_header
 from email.message import Message
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
 from dotenv import load_dotenv
 
@@ -83,6 +86,39 @@ def parse_email_message(raw: bytes) -> Inquiry:
         body=body,
         received_at=datetime.now(),
     )
+
+
+class SMTPEmailSender:
+    """SMTP でメールを送信するクラス"""
+
+    def __init__(
+        self,
+        host: str | None = None,
+        port: int | None = None,
+        username: str | None = None,
+        password: str | None = None,
+    ):
+        self.host = host or os.getenv("SMTP_HOST", "smtp.gmail.com")
+        self.port = port or int(os.getenv("SMTP_PORT", "587"))
+        self.username = username or os.getenv("SMTP_USERNAME", "")
+        self.password = password or os.getenv("SMTP_PASSWORD", "")
+
+    def send(self, to_email: str, to_name: str, subject: str, body: str) -> None:
+        """メールを送信する。失敗時は例外を送出する。"""
+        if not self.username or not self.password:
+            raise ValueError("SMTP_USERNAME と SMTP_PASSWORD を設定してください。")
+
+        msg = MIMEMultipart()
+        msg["From"] = self.username
+        msg["To"] = f"{to_name} <{to_email}>"
+        msg["Subject"] = f"Re: {subject}"
+        msg.attach(MIMEText(body, "plain", "utf-8"))
+
+        with smtplib.SMTP(self.host, self.port) as smtp:
+            smtp.ehlo()
+            smtp.starttls()
+            smtp.login(self.username, self.password)
+            smtp.sendmail(self.username, to_email, msg.as_string())
 
 
 class IMAPEmailAdapter(BaseChannelAdapter):

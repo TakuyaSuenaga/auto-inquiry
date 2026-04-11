@@ -200,6 +200,17 @@
     <div id="improve-skip" style="display:none;margin-top:16px;padding:12px;background:#f9fafb;border-radius:8px;font-size:13px;color:#888;"></div>
   </div>
 
+  <!-- 現在のプロンプト -->
+  <div class="improve-card">
+    <h3>現在のプロンプト</h3>
+    <p style="font-size:13px;color:#888;margin-bottom:14px;line-height:1.5;">AIが返信草案を生成するときに使うシステムプロンプトです。直接編集して保存できます。自動改善で上書きされます。</p>
+    <textarea id="prompt-editor" style="width:100%;height:260px;font-size:13px;font-family:monospace;border:1px solid #d1d5db;border-radius:6px;padding:12px;resize:vertical;line-height:1.6;box-sizing:border-box;"></textarea>
+    <div style="display:flex;align-items:center;gap:12px;margin-top:10px;">
+      <button class="btn-save" id="btn-save-prompt" onclick="savePrompt()">保存</button>
+      <span id="prompt-save-status" style="font-size:13px;color:#888;"></span>
+    </div>
+  </div>
+
   <!-- バージョン履歴 -->
   <div class="improve-card">
     <h3>プロンプトバージョン履歴</h3>
@@ -212,6 +223,19 @@
 
 <!-- 設定ページ -->
 <div id="page-settings" class="settings-page">
+  <div class="settings-card">
+    <h3>ユースケース</h3>
+    <p class="desc">対応するシナリオを選択します。切り替えると知識ベースとプロンプトが即座に切り替わります。</p>
+    <div class="settings-form-group">
+      <label>ユースケース</label>
+      <select id="s-use-case" style="width:100%;border:1px solid #d1d5db;border-radius:6px;padding:8px 12px;font-size:14px;font-family:inherit;">
+        <option value="customer_support">カスタマーサポート（ECサイト）</option>
+        <option value="helpdesk">社内ヘルプデスク</option>
+      </select>
+    </div>
+    <button class="btn-save" id="btn-save-usecase" onclick="saveUsecaseSettings()">保存・切り替え</button>
+  </div>
+
   <div class="settings-card">
     <h3>メール受信設定（IMAP）</h3>
     <p class="desc">「メール取得」ボタンで未読メールを取得するための接続情報を設定します。<br>Gmail の場合はアプリパスワードを使用してください。</p>
@@ -235,6 +259,54 @@
     </div>
 
     <button class="btn-save" id="btn-save-settings" onclick="saveEmailSettings()">保存</button>
+  </div>
+
+  <div class="settings-card">
+    <h3>メール送信設定（SMTP）</h3>
+    <p class="desc">承認ボタンを押したとき、顧客へ返信メールを送信するための接続情報を設定します。<br>Gmail の場合はアプリパスワードを使用してください。未設定の場合は送信をスキップします。</p>
+
+    <div class="settings-form-group">
+      <label>SMTPホスト</label>
+      <input type="text" id="s-smtp-host" placeholder="smtp.gmail.com">
+    </div>
+    <div class="settings-form-group">
+      <label>ポート</label>
+      <input type="number" id="s-smtp-port" placeholder="587">
+    </div>
+    <div class="settings-form-group">
+      <label>送信元メールアドレス</label>
+      <input type="email" id="s-smtp-username" placeholder="support@example.com">
+    </div>
+    <div class="settings-form-group">
+      <label>パスワード</label>
+      <input type="password" id="s-smtp-password" placeholder="入力した場合のみ更新されます">
+      <div class="hint" id="s-smtp-password-hint"></div>
+    </div>
+
+    <button class="btn-save" id="btn-save-smtp-settings" onclick="saveSmtpSettings()">保存</button>
+  </div>
+
+  <div class="settings-card">
+    <h3>対応フロー設定</h3>
+    <p class="desc">
+      <strong>レビューモード（デフォルト）:</strong> 常にスタッフが確認・承認してから送信します。<br>
+      <strong>自動モード:</strong> 分類確信度が閾値以上の場合、自動承認・送信します。
+    </p>
+
+    <div class="settings-form-group">
+      <label>モード</label>
+      <select id="s-flow-mode" style="width:100%;border:1px solid #d1d5db;border-radius:6px;padding:8px 12px;font-size:14px;font-family:inherit;" onchange="document.getElementById('s-confidence-group').style.display=this.value==='auto'?'':'none'">
+        <option value="review">レビューモード（手動承認）</option>
+        <option value="auto">自動モード（閾値以上を自動承認）</option>
+      </select>
+    </div>
+    <div class="settings-form-group" id="s-confidence-group">
+      <label>自動承認の確信度閾値（0.0〜1.0）</label>
+      <input type="number" id="s-auto-confidence" placeholder="0.95" min="0.01" max="1.0" step="0.01">
+      <div class="hint">この値以上の確信度で分類された問い合わせを自動承認します。</div>
+    </div>
+
+    <button class="btn-save" id="btn-save-flow-settings" onclick="saveFlowSettings()">保存</button>
   </div>
 </div>
 
@@ -341,12 +413,19 @@ async function loadDetail(id) {
 // --- 承認 ---
 async function approveDraft(id) {
   const text = document.getElementById('draft-text').value;
-  await fetch(`/api/inquiries/${id}/approve`, {
+  const res = await fetch(`/api/inquiries/${id}/approve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ final_response: text }),
   });
-  showToast('承認しました');
+  const data = await res.json();
+  if (data.email_sent) {
+    showToast('承認しました（返信メールを送信しました）');
+  } else if (data.email_error) {
+    showToast(`承認しました（メール送信失敗: ${data.email_error}）`);
+  } else {
+    showToast('承認しました（SMTP未設定のためメール送信をスキップしました）');
+  }
   loadList();
   loadDetail(id);
 }
@@ -405,6 +484,8 @@ function showToast(msg) {
 loadList();
 
 // --- ページ切り替え ---
+const PAGE_TITLES = { review: '問い合わせレビュー', improve: '自己改善', settings: '設定' };
+
 function showPage(page) {
   document.getElementById('page-review').style.display = page === 'review' ? '' : 'none';
   document.getElementById('page-improve').style.display = page === 'improve' ? 'flex' : 'none';
@@ -412,8 +493,9 @@ function showPage(page) {
   document.getElementById('nav-review').classList.toggle('active', page === 'review');
   document.getElementById('nav-improve').classList.toggle('active', page === 'improve');
   document.getElementById('nav-settings').classList.toggle('active', page === 'settings');
-  if (page === 'improve') { loadStats(); loadVersions(); }
-  if (page === 'settings') { loadEmailSettings(); }
+  document.querySelector('header h1').textContent = PAGE_TITLES[page] || '';
+  if (page === 'improve') { loadStats(); loadVersions(); loadPrompt(); }
+  if (page === 'settings') { loadUsecaseSettings(); loadEmailSettings(); loadSmtpSettings(); loadFlowSettings(); }
 }
 
 // --- メール取得 ---
@@ -472,6 +554,144 @@ async function saveEmailSettings() {
       loadEmailSettings();
     } else {
       showToast('保存に失敗しました');
+    }
+  } finally {
+    btn.textContent = '保存';
+    btn.disabled = false;
+  }
+}
+
+// --- ユースケース設定 ---
+async function loadUsecaseSettings() {
+  const res = await fetch('/api/settings/usecase');
+  const s = await res.json();
+  document.getElementById('s-use-case').value = s.use_case || 'customer_support';
+}
+
+async function saveUsecaseSettings() {
+  const btn = document.getElementById('btn-save-usecase');
+  btn.textContent = '切り替え中...';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/settings/usecase', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ use_case: document.getElementById('s-use-case').value }),
+    });
+    if (res.ok) {
+      showToast('ユースケースを切り替えました');
+      // 自己改善タブのプロンプト表示が開いていれば更新
+      if (document.getElementById('prompt-editor')) loadPrompt();
+    } else {
+      const d = await res.json();
+      showToast('切り替え失敗: ' + (d.detail || ''));
+    }
+  } finally {
+    btn.textContent = '保存・切り替え';
+    btn.disabled = false;
+  }
+}
+
+// --- SMTP設定の読み込み ---
+async function loadSmtpSettings() {
+  const res = await fetch('/api/settings/smtp');
+  const s = await res.json();
+  document.getElementById('s-smtp-host').value = s.smtp_host || '';
+  document.getElementById('s-smtp-port').value = s.smtp_port || 587;
+  document.getElementById('s-smtp-username').value = s.smtp_username || '';
+  document.getElementById('s-smtp-password').value = '';
+  document.getElementById('s-smtp-password-hint').textContent = s.has_password ? '※ パスワード設定済み（変更する場合のみ入力）' : '';
+}
+
+// --- SMTP設定の保存 ---
+async function saveSmtpSettings() {
+  const btn = document.getElementById('btn-save-smtp-settings');
+  btn.textContent = '保存中...';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/settings/smtp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        smtp_host: document.getElementById('s-smtp-host').value,
+        smtp_port: parseInt(document.getElementById('s-smtp-port').value) || 587,
+        smtp_username: document.getElementById('s-smtp-username').value,
+        smtp_password: document.getElementById('s-smtp-password').value,
+      }),
+    });
+    if (res.ok) {
+      showToast('設定を保存しました');
+      loadSmtpSettings();
+    } else {
+      showToast('保存に失敗しました');
+    }
+  } finally {
+    btn.textContent = '保存';
+    btn.disabled = false;
+  }
+}
+
+// --- フロー設定の読み込み ---
+async function loadFlowSettings() {
+  const res = await fetch('/api/settings/flow');
+  const s = await res.json();
+  document.getElementById('s-flow-mode').value = s.flow_mode || 'review';
+  document.getElementById('s-auto-confidence').value = s.auto_approve_confidence ?? 0.95;
+  document.getElementById('s-confidence-group').style.display = s.flow_mode === 'auto' ? '' : 'none';
+}
+
+// --- フロー設定の保存 ---
+async function saveFlowSettings() {
+  const btn = document.getElementById('btn-save-flow-settings');
+  btn.textContent = '保存中...';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/settings/flow', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        flow_mode: document.getElementById('s-flow-mode').value,
+        auto_approve_confidence: parseFloat(document.getElementById('s-auto-confidence').value) || 0.95,
+      }),
+    });
+    if (res.ok) {
+      showToast('設定を保存しました');
+    } else {
+      const d = await res.json();
+      showToast('保存失敗: ' + (d.detail || ''));
+    }
+  } finally {
+    btn.textContent = '保存';
+    btn.disabled = false;
+  }
+}
+
+// --- プロンプト表示・編集 ---
+async function loadPrompt() {
+  const res = await fetch('/api/prompt/active');
+  const data = await res.json();
+  document.getElementById('prompt-editor').value = data.content || '';
+  document.getElementById('prompt-save-status').textContent = '';
+}
+
+async function savePrompt() {
+  const btn = document.getElementById('btn-save-prompt');
+  const status = document.getElementById('prompt-save-status');
+  btn.textContent = '保存中...';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/prompt/active', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: document.getElementById('prompt-editor').value }),
+    });
+    if (res.ok) {
+      status.textContent = '保存しました';
+      status.style.color = '#059669';
+    } else {
+      const d = await res.json();
+      status.textContent = '失敗: ' + (d.detail || '');
+      status.style.color = '#dc2626';
     }
   } finally {
     btn.textContent = '保存';
