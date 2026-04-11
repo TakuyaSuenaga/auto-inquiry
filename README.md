@@ -77,6 +77,12 @@ Claude が編集パターンを分析し、改善されたプロンプトを自�
 
 ![自己改善タブ](docs/assets/images/improve.png)
 
+### 設定タブ
+
+メール受信（IMAP）の接続情報を設定します。
+
+![設定タブ](docs/assets/images/settings.png)
+
 ### Gmail からメールを取得する
 
 1. **設定タブ**を開き、IMAP接続情報を入力して保存する
