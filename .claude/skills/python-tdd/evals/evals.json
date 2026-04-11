@@ -1,0 +1,23 @@
+{
+  "skill_name": "python-tdd",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "TDDモードで始めて。問い合わせのカテゴリ別件数を集計する関数 count_by_category(inquiries: list[Inquiry]) -> dict[str, int] を実装したい。Inquiry モデルは src/auto_inquiry/models.py に定義済み。",
+      "expected_output": "Red→Green→Refactorのサイクルに従い、まずテストを作成してfailを確認し、次に最小実装でpassし、最後にリファクタを行う。各フェーズを明確に宣言する。",
+      "files": ["src/auto_inquiry/models.py"]
+    },
+    {
+      "id": 1,
+      "prompt": "テスト駆動で作って。storage.py の StorageManager クラスに、承認済み回答の平均文字数を返すメソッド get_avg_response_length() -> float を追加したい。DBがない場合は0.0を返すこと。",
+      "expected_output": "TDDワークフローが発動し、テスト設計→RED→GREEN→REFACTORの順に進む。エッジケース（DBなし、承認済みゼロ件）のテストも含む。",
+      "files": ["src/auto_inquiry/storage.py"]
+    },
+    {
+      "id": 2,
+      "prompt": "TDDで実装してほしい。問い合わせ本文のバリデーション関数 validate_inquiry_body(body: str) -> tuple[bool, str] を作りたい。空文字・Noneはエラー、10文字未満は警告、1000文字超はエラーにする。戻り値は (is_valid, message)。",
+      "expected_output": "テストケース設計から始まり、各境界値（空、None、9文字、10文字、1000文字、1001文字）のテストを書いてからREDを確認し、GREENにする。",
+      "files": []
+    }
+  ]
+}

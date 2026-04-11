@@ -5,9 +5,11 @@ import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 
-KNOWLEDGE_DIR = Path(__file__).parent.parent.parent / "data" / "knowledge"
-CHROMA_DIR = Path(__file__).parent.parent.parent / "data" / "chroma_db"
-COLLECTION_NAME = "knowledge_base"
+KNOWLEDGE_BASE_ROOT = Path(__file__).parent.parent.parent / "data" / "knowledge"
+CHROMA_BASE_DIR = Path(__file__).parent.parent.parent / "data" / "chroma_db"
+
+# 後方互換: knowledge_updater.py などが参照しているため残す
+KNOWLEDGE_DIR = KNOWLEDGE_BASE_ROOT
 
 
 def _split_into_chunks(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
@@ -42,11 +44,16 @@ def _split_into_chunks(text: str, chunk_size: int = 500, overlap: int = 50) -> l
 
 
 class KnowledgeBase:
-    def __init__(self):
-        self.client = chromadb.PersistentClient(path=str(CHROMA_DIR))
+    def __init__(self, use_case: str = "customer_support"):
+        self.use_case = use_case
+        self.knowledge_dir = KNOWLEDGE_BASE_ROOT / use_case
+        chroma_dir = CHROMA_BASE_DIR / use_case
+        collection_name = f"knowledge_{use_case}"
+
+        self.client = chromadb.PersistentClient(path=str(chroma_dir))
         self.ef = DefaultEmbeddingFunction()
         self.collection = self.client.get_or_create_collection(
-            name=COLLECTION_NAME,
+            name=collection_name,
             embedding_function=self.ef,
             metadata={"hnsw:space": "cosine"},
         )
@@ -54,9 +61,10 @@ class KnowledgeBase:
     def build(self, force: bool = False) -> int:
         """知識ベースをChromaDBに登録する。force=Trueで再構築。"""
         if force:
-            self.client.delete_collection(COLLECTION_NAME)
+            collection_name = f"knowledge_{self.use_case}"
+            self.client.delete_collection(collection_name)
             self.collection = self.client.get_or_create_collection(
-                name=COLLECTION_NAME,
+                name=collection_name,
                 embedding_function=self.ef,
                 metadata={"hnsw:space": "cosine"},
             )
@@ -65,7 +73,7 @@ class KnowledgeBase:
             return self.collection.count()
 
         docs, ids, metadatas = [], [], []
-        for md_file in sorted(KNOWLEDGE_DIR.glob("*.md")):
+        for md_file in sorted(self.knowledge_dir.glob("*.md")):
             text = md_file.read_text(encoding="utf-8")
             chunks = _split_into_chunks(text)
             for i, chunk in enumerate(chunks):

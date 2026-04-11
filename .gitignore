@@ -218,3 +218,6 @@ __marimo__/
 # Project specific
 data/chroma_db/
 *.db
+
+# Claude Code スキルのワークスペース（自動生成される作業ログ）
+.claude/skills/python-tdd-workspace/

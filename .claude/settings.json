@@ -1,0 +1,10 @@
+{
+  "autoCompactWindow": 200000,
+  "permissions": {
+    "allow": [
+      "Bash(*)",
+      "Write(*)",
+      "Edit(*)"
+    ]
+  }
+}

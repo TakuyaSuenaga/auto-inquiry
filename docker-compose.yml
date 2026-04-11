@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      # data/ 全体をマウント（ChromaDB・SQLite・知識ベースファイルを永続化）
+      - ./data:/app/data
+      # config.yaml をマウント（use_case を変えたいときにコンテナ再起動だけで反映）
+      - ./config.yaml:/app/config.yaml
+      # 埋め込みモデルキャッシュ（初回起動時の ~80MB ダウンロードをコンテナ再ビルド後も保持）
+      - model-cache:/root/.cache/chroma
+    restart: unless-stopped
+
+volumes:
+  model-cache:

@@ -12,11 +12,7 @@ from .models import (
     InquiryCategory,
     InquiryWithCategory,
 )
-from .prompts import (
-    CLASSIFICATION_PROMPT,
-    RESPONSE_PROMPT,
-    SYSTEM_PROMPT,
-)
+from .prompts import USE_CASE_PROMPTS
 from .rag import KnowledgeBase
 from .improver import get_current_system_prompt
 
@@ -27,15 +23,17 @@ MODEL = "claude-haiku-4-5-20251001"  # 分類はHaikuで十分、コスト効率
 
 
 class InquiryPipeline:
-    def __init__(self, use_rag: bool = True):
+    def __init__(self, use_rag: bool = True, use_case: str = "customer_support"):
         self.client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
         self.use_rag = use_rag
+        self.use_case = use_case
+        self._prompts = USE_CASE_PROMPTS[use_case]
         if use_rag:
-            self.kb = KnowledgeBase()
+            self.kb = KnowledgeBase(use_case=use_case)
             self.kb.build()
 
     def classify(self, inquiry: Inquiry) -> InquiryWithCategory:
-        prompt = CLASSIFICATION_PROMPT.format(
+        prompt = self._prompts["classification"].format(
             subject=inquiry.subject,
             body=inquiry.body,
         )
@@ -59,7 +57,12 @@ class InquiryPipeline:
         )
 
     def generate_draft(self, inquiry: InquiryWithCategory) -> DraftResponse:
-        system = get_current_system_prompt().replace("{{shop_name}}", SHOP_NAME)
+        # customer_support のみプロンプト改善を適用。他はデフォルトプロンプトを使用。
+        if self.use_case == "customer_support":
+            base_system = get_current_system_prompt()
+        else:
+            base_system = self._prompts["system"]
+        system = base_system.replace("{{shop_name}}", SHOP_NAME)
 
         # RAGで関連情報を検索
         context = ""
@@ -70,7 +73,7 @@ class InquiryPipeline:
             context = self.kb.format_context(chunks)
             retrieved_sources = [c["source"] for c in chunks]
 
-        prompt = RESPONSE_PROMPT.format(
+        prompt = self._prompts["response"].format(
             category=inquiry.category.value,
             customer_name=inquiry.customer_name,
             subject=inquiry.subject,
